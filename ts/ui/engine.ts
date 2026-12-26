@@ -1,7 +1,7 @@
 // Everything happens in the browser: the compiler in a worker, lesson code in sandboxed iframes.
-import type { Built, Lesson, Prepared, Report } from "../engine/check";
+import type { Built, Lesson, Prepared, Problem, Report } from "../engine/check";
 
-export type Result = { pass: boolean; types: Report; test: Report };
+export type Result = { pass: boolean; types: Report; problems: Problem[]; test: Report };
 const COMPILE_TIMEOUT_MS = 30_000;
 const TESTS_TIMEOUT_MS = 20_000;
 
@@ -90,7 +90,7 @@ async function test({ modules, entry }: Prepared): Promise<Report> {
 export async function check(lesson: Lesson, code: string): Promise<Result> {
   const prepared = await compile<Prepared>("check", lesson, code);
   const report = await test(prepared);
-  return { pass: prepared.types.ok && report.ok, types: prepared.types, test: report };
+  return { pass: prepared.types.ok && report.ok, types: prepared.types, problems: prepared.problems, test: report };
 }
 
 let live: { remove: () => void } | null = null;

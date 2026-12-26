@@ -128,14 +128,18 @@ const groups = {
   ts: ["/typescript", "/react", ...walk(tsOut)],
 };
 const version = Bun.hash(JSON.stringify(groups) + Date.now()).toString(36);
+// A release that replaces an older one reloads the open pages, which still run its files. The reload is
+// not awaited: its requests wait for activation to finish. The #lesson is dropped because navigating to
+// it would not reload; the editors remember the lesson. "no-cache" skips the browser's hour-long copy.
 writeFileSync(join(out, "sw.js"), `const C="fp-${version}",G=${JSON.stringify(groups)};
 const add=g=>caches.open(C).then(c=>c.addAll((G[g]||[]).map(u=>new Request(u,{cache:"reload"}))));
 self.oninstall=e=>e.waitUntil(add("core").then(()=>self.skipWaiting()));
-self.onactivate=e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));
+self.onactivate=e=>e.waitUntil(caches.keys().then(async k=>{const old=k.filter(x=>x!==C);await Promise.all(old.map(x=>caches.delete(x)));await self.clients.claim();
+if(old.length)for(const w of await self.clients.matchAll({type:"window"}))w.navigate(w.url.split("#")[0]);}));
 self.onmessage=e=>e.waitUntil(add(e.data));
 self.onfetch=e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==location.origin||u.pathname.startsWith("/api/"))return;
 if(!u.pathname.startsWith("/dist/")){e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||caches.match("/"))));return;}
-e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{if(res.ok){const c=res.clone();caches.open(C).then(x=>x.put(e.request,c));}return res;})));};`);
+e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request,{cache:"no-cache"}).then(res=>{if(res.ok){const c=res.clone();caches.open(C).then(x=>x.put(e.request,c));}return res;})));};`);
 
 for (const [name, list] of Object.entries(groups)) {
   const mb = list.filter((f) => f.startsWith("/dist/")).reduce((s, f) => s + statSync(join(out, f.slice(6))).size, 0) / 1e6;
