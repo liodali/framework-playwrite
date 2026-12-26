@@ -3,9 +3,15 @@
 import ts from "typescript-js";
 
 export type Files = Record<string, string>; // virtual path under ROOT -> contents
-export type Lesson = { id: string; ext: "ts" | "tsx"; notes: string; starter: string; test: string; solution: string };
+export type Lesson = {
+  id: string; ext: "ts" | "tsx"; track: string; kind: "step" | "summary";
+  title: string; notes: string; syntax: string; task: string; hint: string;
+  starter: string; test: string; solution: string;
+  shared: string; // source of the shared/ files the lesson imports, for display
+};
 export type Report = { ok: boolean; output: string };
 export type Prepared = { types: Report; modules: Files; entry: string };
+export type Built = { modules: Files; entry: string; error: string };
 
 export const ROOT = "/app";
 const LIB = `${ROOT}/node_modules/typescript-js/lib`;
@@ -45,12 +51,28 @@ const loopGuard: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =>
   return ts.visitNode(source, visit) as ts.SourceFile;
 };
 
-const toJs = (path: string, code: string) =>
+const transpile = (path: string, code: string) =>
   ts.transpileModule(code, {
     fileName: path,
+    reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     transformers: { before: [loopGuard] },
-  }).outputText;
+  });
+const toJs = (path: string, code: string) => transpile(path, code).outputText;
+
+const sharedModules = (files: Files) =>
+  Object.fromEntries(Object.keys(files).filter((p) => p.startsWith(`${ROOT}/shared/`)).map((p) => [p, toJs(p, files[p]!)]));
+
+/** Transpile without type-checking, for Run and the preview. `entry` is the exercise itself. */
+export function build(files: Files, lesson: Pick<Lesson, "id" | "ext">, code: string): Built {
+  const entry = `${ROOT}/lessons/${lesson.id}/exercise.${lesson.ext}`;
+  const { outputText, diagnostics = [] } = transpile(entry, code);
+  const error = diagnostics.map((d) => {
+    const line = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start).line + 1 : 0;
+    return `line ${line}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+  }).join("\n");
+  return { modules: { ...sharedModules(files), [entry]: outputText }, entry, error };
+}
 
 /** `files` holds the libraries' type declarations and ts/shared. */
 export function createChecker(files: Files) {
@@ -91,9 +113,7 @@ export function createChecker(files: Files) {
     const program = ts.createProgram([exercise, entry, `${ROOT}/bun-test.d.ts`], compilerOptions, host);
     const output = ts.formatDiagnostics(ts.getPreEmitDiagnostics(program), host).trim();
 
-    const modules: Files = { [exercise]: toJs(exercise, code), [entry]: toJs(entry, lesson.test) };
-    for (const path of Object.keys(files))
-      if (path.startsWith(`${ROOT}/shared/`)) modules[path] = toJs(path, files[path]!);
+    const modules: Files = { ...sharedModules(files), [exercise]: toJs(exercise, code), [entry]: toJs(entry, lesson.test) };
     return { types: { ok: !output, output: output.slice(0, 20_000) }, modules, entry };
   };
 }

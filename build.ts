@@ -5,7 +5,8 @@ import { cpSync, existsSync, rmSync, writeFileSync, readdirSync, readFileSync, s
 import { join, dirname, relative } from "node:path";
 import ts from "typescript-js";
 import { lessons } from "./php/lessons";
-import { compilerOptions, ROOT, type Files, type Lesson } from "./ts/engine/check";
+import { catalog } from "./ts/catalog";
+import { compilerOptions, ROOT, type Files } from "./ts/engine/check";
 
 const root = import.meta.dir;
 const out = "dist";
@@ -77,21 +78,18 @@ cpSync("ts/ui/index.html", join(tsOut, "index.html"));
 cpSync("ts/ui/style.css", join(tsOut, "style.css"));
 
 const read = (path: string) => readFileSync(path, "utf8");
-const tsLessons: Lesson[] = readdirSync("ts/lessons").sort().map((id) => {
-  const dir = join("ts/lessons", id);
-  const ext = existsSync(join(dir, "exercise.tsx")) ? "tsx" : "ts";
-  const file = (name: string) => read(join(dir, `${name}.${ext}`));
-  return { id, ext, notes: read(join(dir, "README.md")), starter: file("exercise"), test: file("lesson.test"), solution: file("solution") };
-});
-writeFileSync(join(tsOut, "lessons.json"), JSON.stringify(tsLessons));
+writeFileSync(join(tsOut, "lessons.json"), JSON.stringify(catalog()));
 
 // The browser type-check needs the .d.ts files of everything lessons can import. Ask the compiler
-// which files that is: the test runtime imports every library, the solutions use every feature.
+// which files that is: the test runtime imports every library, the folder lessons use every shared file.
 const program = ts.createProgram(
   [
     "ts/engine/runtime.ts",
     "ts/engine/bun-test.d.ts",
-    ...tsLessons.flatMap((l) => [`ts/lessons/${l.id}/solution.${l.ext}`, `ts/lessons/${l.id}/lesson.test.${l.ext}`]),
+    ...readdirSync("ts/lessons").flatMap((id) => {
+      const ext = existsSync(`ts/lessons/${id}/exercise.tsx`) ? "tsx" : "ts";
+      return [`ts/lessons/${id}/solution.${ext}`, `ts/lessons/${id}/lesson.test.${ext}`];
+    }),
   ].map((path) => join(root, path)),
   compilerOptions,
 );

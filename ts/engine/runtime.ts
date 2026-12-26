@@ -31,7 +31,7 @@ const libraries: Record<string, unknown> = {
 
 const TEST_TIMEOUT_MS = 5000;
 
-const show = (value: unknown): string => {
+export const show = (value: unknown): string => {
   if (typeof value === "function") return `[function ${value.name}]`;
   if (value === undefined) return "undefined";
   try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
@@ -62,33 +62,25 @@ function matchers(actual: any, negated: boolean) {
   };
 }
 
-export async function runTests(modules: Files, entry: string): Promise<Report> {
-  const tests: { name: string; fn: () => unknown }[] = [];
-  const log: string[] = [];
-  let failed = 0;
-  let deadline = 0;
-  const startClock = () => { deadline = Date.now() + TEST_TIMEOUT_MS; };
-  const guard = () => {
-    if (Date.now() > deadline) throw new Error(`Stopped after ${TEST_TIMEOUT_MS / 1000}s (endless loop?)`);
+/** A console that hands each line to `print`, at most 200 of them. */
+export function capture(print: (line: string) => void): Console {
+  let lines = 0;
+  const write = (...args: unknown[]) => {
+    if (lines++ < 200) print(args.map((a) => (typeof a === "string" ? a : show(a))).join(" "));
   };
-  const print = (...args: unknown[]) => {
-    if (log.length < 200) log.push(args.map((a) => (typeof a === "string" ? a : show(a))).join(" "));
-  };
-  const console_ = { ...console, log: print, info: print, warn: print, error: print, debug: print };
+  return { ...console, log: write, info: write, warn: write, error: write, debug: write };
+}
 
-  const bunTest = {
-    test: (name: string, fn: () => unknown) => void tests.push({ name, fn }),
-    expect: (actual: unknown) => ({ ...matchers(actual, false), not: matchers(actual, true) }),
-  };
-
+/** CommonJS over the transpiled modules. `guard` is what every loop body calls. */
+export function createLoader(modules: Files, guard: () => void, console_: Console, builtins: Record<string, unknown> = {}) {
+  const available = { ...libraries, ...builtins };
   const loaded = new Map<string, { exports: any }>();
   const load = (path: string): any => {
     let module = loaded.get(path);
     if (!module) {
       loaded.set(path, (module = { exports: {} }));
       const require = (name: string) => {
-        if (name === "bun:test") return bunTest;
-        if (Object.hasOwn(libraries, name)) return libraries[name];
+        if (Object.hasOwn(available, name)) return available[name];
         if (name.startsWith(".")) {
           const base = new URL(name, `file://${path}`).pathname;
           const found = [base, `${base}.ts`, `${base}.tsx`].find((p) => p in modules);
@@ -100,6 +92,25 @@ export async function runTests(modules: Files, entry: string): Promise<Report> {
     }
     return module.exports;
   };
+  return load;
+}
+
+export async function runTests(modules: Files, entry: string): Promise<Report> {
+  const tests: { name: string; fn: () => unknown }[] = [];
+  const log: string[] = [];
+  let failed = 0;
+  let deadline = 0;
+  const startClock = () => { deadline = Date.now() + TEST_TIMEOUT_MS; };
+  const guard = () => {
+    if (Date.now() > deadline) throw new Error(`Stopped after ${TEST_TIMEOUT_MS / 1000}s (endless loop?)`);
+  };
+
+  const bunTest = {
+    test: (name: string, fn: () => unknown) => void tests.push({ name, fn }),
+    expect: (actual: unknown) => ({ ...matchers(actual, false), not: matchers(actual, true) }),
+  };
+
+  const load = createLoader(modules, guard, capture((line) => log.push(line)), { "bun:test": bunTest });
 
   const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 3000).replace(/\n/g, "\n    ");
   const fail = (name: string, error: unknown) => { failed++; log.push(`✗ ${name}\n    ${reason(error)}`); };

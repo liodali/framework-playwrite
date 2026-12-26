@@ -1,19 +1,41 @@
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: grid; grid-template-columns: 17rem minmax(0, 1fr) minmax(0, 1.3fr); font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 17rem minmax(0, 1fr) minmax(0, 1.2fr); font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
 nav, article, main { overflow: auto; padding: 1rem; }
 nav, article { border-right: 1px solid var(--border); }
-h1 { font-size: 16px; margin: .5rem 0 1rem; }
-nav a { display: block; padding: .2rem .5rem; border-radius: var(--radius); color: inherit; text-decoration: none; }
+h1 { font-size: 16px; margin: .5rem 0 .25rem; }
+h2 { font-size: 20px; margin: .5rem 0; }
+p { margin: 0 0 .6rem; }
+p:last-child { margin-bottom: 0; }
+.muted { color: var(--muted-fg); font-size: 12px; }
+.progress { height: 6px; background: var(--muted); border-radius: 99px; overflow: hidden; margin: .5rem 0 1rem; }
+.progress i { display: block; height: 100%; width: 0; background: #16a34a; transition: width .3s; }
+.track { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-fg); margin: 1rem 0 .25rem; }
+nav a { display: flex; gap: .5rem; padding: .25rem .5rem; border-radius: var(--radius); color: inherit; text-decoration: none; }
 nav a:hover, nav a[aria-current] { background: var(--muted); }
-nav a.home { color: var(--muted-fg); font-size: 13px; }
+nav a[aria-current] { font-weight: 600; }
+nav a .n { color: var(--muted-fg); min-width: 1.4rem; }
+nav a .ok { margin-left: auto; color: #16a34a; }
+nav a.home { color: var(--muted-fg); font-size: 13px; padding-left: 0; }
+.badge { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 0 10px; font-size: 12px; color: var(--muted-fg); }
+.badge.summary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.card { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem; margin: .75rem 0; }
+.card.note { background: var(--muted); }
+.card code { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+details { margin: .75rem 0; }
 main { display: flex; flex-direction: column; gap: .6rem; }
+main > * { flex-shrink: 0; }
 .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.pager { display: flex; gap: .5rem; margin-left: auto; }
 button { border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: var(--radius); padding: .4rem .9rem; font: inherit; cursor: pointer; }
 button:hover { background: var(--muted); }
 button#check { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
-button:disabled { opacity: .5; cursor: wait; }
-textarea { flex: 1; min-height: 20rem; resize: vertical; padding: .7rem; tab-size: 2; background: var(--muted); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); }
+button:disabled { opacity: .5; cursor: default; }
+textarea { height: 45vh; min-height: 14rem; resize: vertical; padding: .7rem; tab-size: 2; background: var(--muted); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); }
 textarea, pre, code { font: 13px/1.5 ui-monospace, Menlo, monospace; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--muted); padding: .7rem; border-radius: var(--radius); }
 pre:empty { display: none; }
-@media (max-width: 60rem) { body { display: block; height: auto; } }
+#preview iframe { display: block; width: 100%; height: 14rem; border: 1px solid var(--border); border-radius: var(--radius); resize: vertical; overflow: auto; }
+#console { max-height: 10rem; overflow: auto; }
+iframe.offscreen { position: fixed; left: -10000px; width: 800px; height: 600px; border: 0; }
+@media (max-width: 60rem) { body { display: block; height: auto; } nav, article { border-right: 0; border-bottom: 1px solid var(--border); } nav { max-height: 40vh; } }

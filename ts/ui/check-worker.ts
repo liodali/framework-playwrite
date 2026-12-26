@@ -1,14 +1,15 @@
 // The TypeScript compiler is large and slow to start, so it lives off the main thread.
-import { createChecker, type Files, type Lesson } from "../engine/check";
+import { build, createChecker, type Files, type Lesson } from "../engine/check";
 
-const checker = fetch("/dist/ts/files.json")
+const loaded = fetch("/dist/ts/files.json")
   .then((r) => (r.ok ? (r.json() as Promise<Files>) : Promise.reject(new Error(`types: HTTP ${r.status}`))))
-  .then(createChecker);
+  .then((files) => ({ files, check: createChecker(files) }));
 
-onmessage = async (e: MessageEvent<{ id: number; lesson: Lesson; code: string }>) => {
-  const { id, lesson, code } = e.data;
+onmessage = async (e: MessageEvent<{ id: number; kind: "check" | "build"; lesson: Lesson; code: string }>) => {
+  const { id, kind, lesson, code } = e.data;
   try {
-    postMessage({ id, prepared: (await checker)(lesson, code) });
+    const { files, check } = await loaded;
+    postMessage({ id, result: kind === "check" ? check(lesson, code) : build(files, lesson, code) });
   } catch (error) {
     postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   }
