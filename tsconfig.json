@@ -12,6 +12,6 @@
     "allowImportingTsExtensions": true
   },
   // Lessons have their own config (ts/tsconfig.json): unsolved exercises are meant to fail.
-  "include": ["src", "php/*.ts", "ts/engine", "ts/ui", "home/*.ts", "build.ts"],
+  "include": ["src", "php/*.ts", "ts/catalog.ts", "ts/engine", "ts/ui", "home/*.ts", "build.ts"],
   "exclude": ["ts/engine/bun-test.d.ts"]
 }

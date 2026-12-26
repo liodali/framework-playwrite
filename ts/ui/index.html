@@ -11,22 +11,38 @@
   <nav>
     <a class="home" href="/">← All playgrounds</a>
     <h1 id="title"></h1>
+    <div class="muted" id="count"></div>
+    <div class="progress"><i id="bar"></i></div>
     <div id="lessons"></div>
   </nav>
   <article>
-    <div id="notes"></div>
+    <span class="badge" id="badge"></span> <span class="badge summary" id="summaryBadge" hidden>Summary exercise</span>
+    <h2 id="heading"></h2>
+    <div class="card note" id="notes"></div>
+    <div id="syntaxBox"><div class="muted">Syntax</div><pre id="syntax"></pre></div>
+    <div class="card" id="task"></div>
+    <div class="card note" id="hint" hidden></div>
     <details><summary>Tests your code must pass</summary><pre id="test"></pre></details>
+    <details id="sharedBox"><summary>Code you can import</summary><pre id="shared"></pre></details>
   </article>
   <main>
-    <div class="bar">
-      <button id="check">Check (⌘/Ctrl+Enter)</button>
-      <button id="reset">Reset</button>
-      <button id="solve">Show solution</button>
-      <span id="status" role="status"></span>
-    </div>
     <textarea id="code" spellcheck="false" aria-label="Your code"></textarea>
-    <pre id="solution" hidden></pre>
+    <div class="bar">
+      <button id="run">▶ Run</button>
+      <button id="check" title="⌘/Ctrl+Enter">✓ Check</button>
+      <button id="hintButton">💡 Hint</button>
+      <button id="solve">Show solution</button>
+      <button id="reset">Reset</button>
+      <span id="status" role="status"></span>
+      <span class="pager">
+        <button id="prev" aria-label="Previous lesson">←</button>
+        <button id="next" aria-label="Next lesson">→</button>
+      </span>
+    </div>
+    <section id="previewBox"><div class="muted">Preview · updates as you type</div><div id="preview"></div></section>
+    <pre id="console" aria-label="Console"></pre>
     <pre id="output"></pre>
+    <pre id="solution" hidden></pre>
   </main>
   <script type="module" src="/dist/ts/app.js"></script>
 </body>
