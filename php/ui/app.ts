@@ -1,3 +1,4 @@
+import { offline } from "../../home/offline";
 import { openProgress } from "./progress";
 import { runInBrowser, runOnServer, warmUp, type Result } from "./engine";
 
@@ -7,10 +8,10 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const esc = (s: unknown) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+offline("php");
 
 const db = await openProgress();
-const lessons: Lesson[] = await (await fetch("/dist/lessons.json")).json();
+const lessons: Lesson[] = await (await fetch("/dist/php/lessons.json")).json();
 let cur = Math.min(db.get("cur", 0), lessons.length - 1);
 let engine: "browser" | "server" = db.get("engine", "browser");
 

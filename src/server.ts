@@ -1,9 +1,11 @@
 import { join, normalize } from "node:path";
-import { lessons } from "./lessons";
-import { runPhp, MAX_CODE } from "./runner";
+import { lessons } from "../php/lessons";
+import { runPhp, MAX_CODE } from "../php/runner";
 import { take, clientIp } from "./ratelimit";
 
-const ui = join(import.meta.dir, "..", "ui");
+const dist = join(import.meta.dir, "..", "dist");
+// TypeScript and React are checked entirely in the browser: the server only runs PHP.
+const pages: Record<string, string> = { "/": "home.html", "/php": "php/index.html", "/typescript": "ts/index.html", "/react": "ts/index.html" };
 const json = (d: unknown, status = 200, headers?: Record<string, string>) => Response.json(d, { status, headers });
 const byId = (id: unknown) => lessons.find((l) => l.id === Number(id));
 const body = async (req: Request): Promise<any> => {
@@ -51,15 +53,17 @@ Bun.serve({
 
     // Service worker must be served from / to control the whole origin.
     if (pathname === "/sw.js")
-      return new Response(Bun.file(join(ui, "dist", "sw.js")), { headers: { "cache-control": "no-cache", "content-type": "text/javascript" } });
+      return new Response(Bun.file(join(dist, "sw.js")), { headers: { "cache-control": "no-cache", "content-type": "text/javascript" } });
 
     if (pathname.startsWith("/dist/")) {
-      const f = Bun.file(join(ui, "dist", normalize(pathname.slice(6)).replace(/^(\.\.[/\\])+/, "")));
+      const f = Bun.file(join(dist, normalize(pathname.slice(6)).replace(/^(\.\.[/\\])+/, "")));
       if (await f.exists()) return new Response(f, { headers: { "cache-control": "public, max-age=3600" } });
       return new Response("not found", { status: 404 });
     }
 
-    return new Response(Bun.file(join(ui, "index.html")));
+    const page = pages[pathname.replace(/(?<=.)\/$/, "")];
+    if (page) return new Response(Bun.file(join(dist, page)), { headers: { "cache-control": "no-cache" } });
+    return Response.redirect("/", 302);
   },
 });
-console.log(`PHP playground: http://localhost:${process.env.PORT ?? 3000}`);
+console.log(`Framework playgrounds: http://localhost:${process.env.PORT ?? 3000}`);

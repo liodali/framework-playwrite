@@ -1,0 +1,148 @@
+name: build-and-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the plan (untick for plan only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # Runs every reference solution in a php:8.3-cli container and compares the output.
+      - run: bun run selftest:php
+
+  test-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run typecheck
+      # TypeScript/React solutions with the CLI, then with the engine the browser uses.
+      - run: bun run selftest:ts
+      - run: bun run selftest:web
+      # The publish job builds on main; pull requests only check that the image builds.
+      - if: github.event_name == 'pull_request'
+        run: docker build -t framework-playwrite .
+
+  publish:
+    # Secrets live in the "production" environment, so only main-branch jobs can read them.
+    needs: [test-php, test-web]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build and push image to Zot
+        env:
+          ZOT_URL: ${{ secrets.ZOT_URL }}
+          ZOT_API_KEY: ${{ secrets.ZOT_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ZOT_URL" ] || [ -z "$ZOT_API_KEY" ]; then
+            echo "::error::ZOT_URL / ZOT_API_KEY are empty in the production environment"
+            exit 1
+          fi
+          # ZOT_API_KEY = base64("username:apikey"). Decode and mask everything derived from the secrets.
+          CRED="$(printf '%s' "$ZOT_API_KEY" | base64 -d)"
+          echo "::add-mask::$CRED"
+          case "$CRED" in
+            *:*) ;;
+            *) echo "::error::ZOT_API_KEY must be base64 of 'username:apikey'"; exit 1 ;;
+          esac
+          REG_USER="${CRED%%:*}"; REG_PASS="${CRED#*:}"
+          HOST="${ZOT_URL#*://}"; HOST="${HOST%%/*}"
+          echo "::add-mask::$REG_USER"
+          echo "::add-mask::$REG_PASS"
+          echo "::add-mask::$HOST"
+
+          IMAGE="$HOST/framework-playwrite"
+          printf '%s' "$REG_PASS" | docker login "$HOST" -u "$REG_USER" --password-stdin
+          docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+          docker logout "$HOST"
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    defaults:
+      run:
+        working-directory: deploy
+    env:
+      TF_VAR_endpoint: ${{ vars.OS_ENDPOINT }}
+      TF_VAR_organization_id: ${{ vars.OS_ORG_ID }}
+      TF_VAR_server_id: ${{ vars.OS_SERVER_ID }}
+      TF_VAR_project_id: ${{ vars.PLAYWRITE_PROJECT_ID }}
+      OPENSHIP_TOKEN: ${{ secrets.OPENSHIP_TOKEN }}
+      TF_HTTP_USERNAME: openship
+      TF_HTTP_PASSWORD: ${{ secrets.OPENSHIP_TOKEN }}
+      TF_HTTP_ADDRESS: ${{ vars.OS_ENDPOINT }}/api/tofu-state/${{ vars.PLAYWRITE_PROJECT_ID }}
+      TF_HTTP_LOCK_ADDRESS: ${{ vars.OS_ENDPOINT }}/api/tofu-state/${{ vars.PLAYWRITE_PROJECT_ID }}/lock
+      TF_HTTP_UNLOCK_ADDRESS: ${{ vars.OS_ENDPOINT }}/api/tofu-state/${{ vars.PLAYWRITE_PROJECT_ID }}/unlock
+      TF_HTTP_LOCK_METHOD: POST
+      TF_HTTP_UNLOCK_METHOD: POST
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check the environment is filled in
+        run: |
+          missing=""
+          for name in endpoint organization_id server_id project_id; do
+            var="TF_VAR_$name"
+            [ -n "${!var}" ] || missing="$missing $name"
+          done
+          [ -n "$OPENSHIP_TOKEN" ] || missing="$missing OPENSHIP_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in environment production:$missing (see deploy/README.md)"
+            exit 1
+          fi
+
+      - name: Point the module at this commit's image
+        env:
+          ZOT_URL: ${{ secrets.ZOT_URL }}
+        run: |
+          HOST="${ZOT_URL#*://}"; HOST="${HOST%%/*}"
+          echo "::add-mask::$HOST"
+          echo "TF_VAR_image=$HOST/framework-playwrite:$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+        with:
+          tofu_version: v1.13.11
+      - run: tofu init -input=false -no-color
+      - run: tofu plan -input=false -no-color -out=tfplan
+      # A push always applies; on a manual run the tickbox decides.
+      - if: ${{ github.event_name == 'push' || inputs.apply }}
+        run: tofu apply -input=false -no-color -auto-approve tfplan

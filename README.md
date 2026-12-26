@@ -1,48 +1,65 @@
-# php-playwrite
+# framework-playwrite
 
-PHP learning playground: Bun + TS server, shadcn-style UI. PHP runs **in your browser** (PHP 8.3 WebAssembly, works offline) or on a sandboxed server.
-Path: Basics → PHP 8 refresher (from `../01-php-refresher-hands-on.md`) → OOP → Async → Sorting → Storing.
+Learning playgrounds behind one home page: pick a card, write code, check it.
+Live at <https://playwrite.op.dev.kahuna.adetify.com>.
 
-## Web UI
-    bun run serve                       # http://localhost:3000 (needs docker/podman for PHP)
-    bun run podman:build && bun run podman:run   # all-in-one image, PHP sandboxed (see Dockerfile)
+| Path | Playground | Where code runs |
+| --- | --- | --- |
+| `/php` | PHP: basics → PHP 8 → OOP → async → sorting → storing | in the browser (PHP 8.3 wasm) or sandboxed on the server |
+| `/typescript` | TypeScript, lessons 01–06 | in the browser only |
+| `/react` | React and state management, lessons 07–14 | in the browser only |
 
-Cmd/Ctrl+Enter = Check. Server runs are rate-limited per IP (burst 10, 20/min; `RATE_BURST`, `RATE_PER_MIN`).
+## Run
 
-## Offline + progress
-- `bun run build` → `ui/dist`: PHP 8.3 wasm (`@php-wasm/web`, asyncify build, ~18 MB) runs in a Web Worker,
-  killed after 8s; a service worker precaches everything (~20 MB) on first visit, so later visits work with no network.
-- Fibers work offline thanks to a patched PHP-wasm build in `vendor/php-wasm` (see its README).
-- Progress = SQLite (`@sqlite.org/sqlite-wasm`, kvvfs → localStorage): tables `progress(lesson_id, done_at, code, attempts)`
-  and `kv`. 100% client-side; "Export .sqlite" downloads it, "Import" merges one back (earliest pass, newest code, summed attempts). Old localStorage progress is migrated once.
-The server executes arbitrary PHP, so it binds to localhost; the docker run maps 127.0.0.1 only.
+```sh
+bun install
+bun run serve          # http://localhost:3000 (PHP "Server" mode needs docker or podman)
+```
 
-## CLI (optional)
-    bun play | bun play 1 | bun play check 1 | bun play solution 1 | bun play selftest
+Cmd/Ctrl+Enter = Check. Progress and code are saved in the browser. After the first visit a
+playground also works offline.
 
-Add lessons in `src/lessons.ts`.
+## Terminal
 
-## Deploy (Openship)
-    openship deploy --folder --name php-playwrite --watch
-`openship.json` sets framework=docker, port 3000, domain `phpplaywrite.op.dev.kahuna.adetify.com`, 1 CPU / 512 MB.
-PHP never runs on a host php: in the image it runs with `PHP_SANDBOX=1` (no ini, exec/socket/curl/env functions
-disabled, open_basedir = per-run temp dir, no URL fopen, 64M, ulimits, 6s SIGKILL, max 4 concurrent);
-locally it runs in a throwaway `--network=none --read-only --cap-drop=ALL` container.
+```sh
+bun run play           # PHP lessons: list, `play 1`, `play check 1`, `play solution 1`
+bun run check 01       # TS/React: types + tests of ts/lessons/01-*/exercise (red until solved)
+bun run preview        # React lessons in the browser, hot reload
+bun run typecheck
+bun run selftest       # every reference solution passes
+```
 
-## CI/CD (GitHub Actions → Zot → Openship)
-`.github/workflows/build-and-push.yml`:
-1. **test** (every push/PR to `main`): typecheck + `bun run selftest` (all reference solutions run in `php:8.3-cli`).
-2. **publish** (push to `main` only, GitHub environment `production`): builds the Dockerfile and pushes
-   `<zot>/php-playwrite:<sha>` and `:latest`, then optionally pings an Openship webhook.
+PHP lessons are in `php/lessons.ts`. Each folder in `ts/lessons/` has a `README.md`, `exercise`,
+`lesson.test` and `solution`. Terminal checks use your files; the web editor keeps its own copy.
 
-Environment `production` secrets (set them under Settings → Environments → production):
+## How checking works
 
-| Secret | Value |
-|---|---|
-| `ZOT_URL` | Zot registry URL, e.g. `https://zot.example.com` |
-| `ZOT_API_KEY` | base64 of `username:apikey` (`printf 'user:key' \| base64`) |
-| `OPENSHIP_WEBHOOK_URL` | Openship incoming deploy webhook URL (`openship webhook create -p <project> file.json`, `actionType: deploy`) |
-| `OPENSHIP_WEBHOOK_TOKEN` | that webhook's secret, sent as `Authorization: Bearer` (rotate with `openship webhook rotate --yes -p <project> <id>`) |
+- **PHP, in the browser:** PHP 8.3 compiled to WebAssembly in a Web Worker, killed after 8s. Fibers work
+  thanks to a patched build in `vendor/php-wasm`.
+- **PHP, on the server:** `php/runner.ts` runs it with no ini, exec/socket/curl/env functions disabled,
+  `open_basedir` per run, 64M memory, ulimits, a 6s kill, 4 at a time, rate limited per IP
+  (burst 10, 20/min; `RATE_BURST`, `RATE_PER_MIN`). Without `PHP_SANDBOX=1` it uses a throwaway container.
+- **TypeScript and React:** the compiler type-checks in a Web Worker, then the lesson's tests run in a
+  sandboxed iframe that cannot reach the page or its storage. `ts/engine/` implements the part of
+  `bun:test` the lessons use; a lesson that needs another matcher must add it in `runtime.ts` and
+  `bun-test.d.ts` (`bun run selftest:web` fails until it does). The server never runs this code.
 
-While `ZOT_URL`/`ZOT_API_KEY` are empty, publish skips with a warning instead of failing.
-Branch protection: signed commits only, no force-push, and `.github/workflows/**` can only be changed by repo admins.
+## Which state tool?
+
+Lessons 10–13 build the **same cart with the same test**, so compare the solutions side by side.
+
+| Tool | Where state lives | Re-renders | Setup | Use when |
+| --- | --- | --- | --- | --- |
+| `useState` + lifting | a parent | parent and children | none | a few nearby components (**start here**) |
+| `useReducer` + Context | a provider | every consumer | small | theme, user, modest shared state |
+| Zustand | store outside React | only changed selection | small | shared state that changes often |
+| Redux Toolkit | one central store | only changed selection | more | large team or app, devtools, strict flow |
+| TanStack Query | cache of server data | subscribers of a query | small | anything fetched from an API |
+
+Client state (cart, form, theme) and server state (users, orders) are different; apps often use Query
+plus one of the others.
+
+## Deploy
+
+See [`deploy/README.md`](deploy/README.md). Branch protection: signed commits only, no force-push,
+and changes to `.github/` and `deploy/` need the owner's review.

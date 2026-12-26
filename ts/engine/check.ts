@@ -1,0 +1,99 @@
+// Type-checks and transpiles one lesson against an in-memory file system. No Node or DOM APIs:
+// it runs in the browser worker, and in Bun for `bun run selftest:web`.
+import ts from "typescript-js";
+
+export type Files = Record<string, string>; // virtual path under ROOT -> contents
+export type Lesson = { id: string; ext: "ts" | "tsx"; notes: string; starter: string; test: string; solution: string };
+export type Report = { ok: boolean; output: string };
+export type Prepared = { types: Report; modules: Files; entry: string };
+
+export const ROOT = "/app";
+const LIB = `${ROOT}/node_modules/typescript-js/lib`;
+
+/** Mirrors ts/tsconfig.json, which the CLI `bun run check` uses. */
+export const compilerOptions: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  lib: ["lib.esnext.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+  types: [],
+  jsx: ts.JsxEmit.ReactJSX,
+  strict: true,
+  noUncheckedIndexedAccess: true,
+  noEmit: true,
+  skipLibCheck: true,
+  allowImportingTsExtensions: true,
+};
+
+/** Every loop body calls __guard(), so an endless loop throws instead of freezing the tab. */
+const loopGuard: ts.TransformerFactory<ts.SourceFile> = (context) => (source) => {
+  const f = context.factory;
+  const guarded = (body: ts.Statement) =>
+    f.createBlock([
+      f.createExpressionStatement(f.createCallExpression(f.createIdentifier("__guard"), undefined, [])),
+      ...(ts.isBlock(body) ? body.statements : [body]),
+    ], true);
+  const visit = (node: ts.Node): ts.Node => {
+    const n = ts.visitEachChild(node, visit, context);
+    if (ts.isForStatement(n)) return f.updateForStatement(n, n.initializer, n.condition, n.incrementor, guarded(n.statement));
+    if (ts.isForOfStatement(n)) return f.updateForOfStatement(n, n.awaitModifier, n.initializer, n.expression, guarded(n.statement));
+    if (ts.isForInStatement(n)) return f.updateForInStatement(n, n.initializer, n.expression, guarded(n.statement));
+    if (ts.isWhileStatement(n)) return f.updateWhileStatement(n, n.expression, guarded(n.statement));
+    if (ts.isDoStatement(n)) return f.updateDoStatement(n, guarded(n.statement), n.expression);
+    return n;
+  };
+  return ts.visitNode(source, visit) as ts.SourceFile;
+};
+
+const toJs = (path: string, code: string) =>
+  ts.transpileModule(code, {
+    fileName: path,
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    transformers: { before: [loopGuard] },
+  }).outputText;
+
+/** `files` holds the libraries' type declarations and ts/shared. */
+export function createChecker(files: Files) {
+  const directories = new Set<string>();
+  for (const path of Object.keys(files))
+    for (let d = path; (d = d.slice(0, d.lastIndexOf("/"))); ) directories.add(d);
+  const parsed = new Map<string, ts.SourceFile>(); // library files are parsed once
+
+  return (lesson: Pick<Lesson, "id" | "ext" | "test">, code: string): Prepared => {
+    const dir = `${ROOT}/lessons/${lesson.id}`;
+    const exercise = `${dir}/exercise.${lesson.ext}`;
+    const entry = `${dir}/lesson.test.${lesson.ext}`;
+    const edited: Files = { [exercise]: code, [entry]: lesson.test };
+    const read = (path: string) => edited[path] ?? files[path];
+    directories.add(`${ROOT}/lessons`).add(dir);
+
+    const host: ts.CompilerHost = {
+      getSourceFile(path, version) {
+        if (path in edited) return ts.createSourceFile(path, edited[path]!, version);
+        let source = parsed.get(path);
+        if (!source && files[path] !== undefined) parsed.set(path, (source = ts.createSourceFile(path, files[path]!, version)));
+        return source;
+      },
+      getDefaultLibFileName: () => `${LIB}/lib.d.ts`,
+      getDefaultLibLocation: () => LIB,
+      writeFile: () => {},
+      getCurrentDirectory: () => ROOT,
+      getCanonicalFileName: (path) => path,
+      useCaseSensitiveFileNames: () => true,
+      getNewLine: () => "\n",
+      fileExists: (path) => read(path) !== undefined,
+      readFile: read,
+      // @types/react imports from "./", so a trailing slash has to work.
+      directoryExists: (path) => directories.has(path.replace(/\/$/, "")),
+      getDirectories: () => [],
+      realpath: (path) => path,
+    };
+    const program = ts.createProgram([exercise, entry, `${ROOT}/bun-test.d.ts`], compilerOptions, host);
+    const output = ts.formatDiagnostics(ts.getPreEmitDiagnostics(program), host).trim();
+
+    const modules: Files = { [exercise]: toJs(exercise, code), [entry]: toJs(entry, lesson.test) };
+    for (const path of Object.keys(files))
+      if (path.startsWith(`${ROOT}/shared/`)) modules[path] = toJs(path, files[path]!);
+    return { types: { ok: !output, output: output.slice(0, 20_000) }, modules, entry };
+  };
+}

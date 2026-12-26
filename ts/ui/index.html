@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Framework Playwrite</title>
+  <link rel="stylesheet" href="/dist/theme.css">
+  <link rel="stylesheet" href="/dist/ts/style.css">
+</head>
+<body>
+  <nav>
+    <a class="home" href="/">← All playgrounds</a>
+    <h1 id="title"></h1>
+    <div id="lessons"></div>
+  </nav>
+  <article>
+    <div id="notes"></div>
+    <details><summary>Tests your code must pass</summary><pre id="test"></pre></details>
+  </article>
+  <main>
+    <div class="bar">
+      <button id="check">Check (⌘/Ctrl+Enter)</button>
+      <button id="reset">Reset</button>
+      <button id="solve">Show solution</button>
+      <span id="status" role="status"></span>
+    </div>
+    <textarea id="code" spellcheck="false" aria-label="Your code"></textarea>
+    <pre id="solution" hidden></pre>
+    <pre id="output"></pre>
+  </main>
+  <script type="module" src="/dist/ts/app.js"></script>
+</body>
+</html>

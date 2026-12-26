@@ -5,7 +5,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 export type Progress = Awaited<ReturnType<typeof openProgress>>;
 
 export async function openProgress() {
-  const sqlite3 = await sqlite3InitModule({ locateFile: () => "/dist/sqlite3.wasm", print: () => {}, printErr: () => {} } as any);
+  const sqlite3 = await sqlite3InitModule({ locateFile: () => "/dist/php/sqlite3.wasm", print: () => {}, printErr: () => {} } as any);
   const db = new sqlite3.oo1.JsStorageDb("local");
   db.exec(`
     CREATE TABLE IF NOT EXISTS progress (
