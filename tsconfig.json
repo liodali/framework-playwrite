@@ -3,11 +3,15 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["bun"],
+    "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src"]
+  // Lessons have their own config (ts/tsconfig.json): unsolved exercises are meant to fail.
+  "include": ["src", "php/*.ts", "ts/engine", "ts/ui", "home/*.ts", "build.ts"],
+  "exclude": ["ts/engine/bun-test.d.ts"]
 }

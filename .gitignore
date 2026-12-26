@@ -1,4 +1,17 @@
 node_modules
 exercises
 .progress.json
-ui/dist
+dist
+.selftest/
+.tsconfig.*.json
+ts/.selftest/
+ts/.tsconfig.*.json
+
+# OpenTofu
+deploy/.terraform/
+deploy/.terraform.lock.hcl
+deploy/*.tfstate
+deploy/*.tfstate.*
+deploy/*.tfvars
+deploy/tfplan
+.DS_Store

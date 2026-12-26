@@ -8,7 +8,7 @@ let seq = 0;
 const pending = new Map<number, (r: Result) => void>();
 
 function spawn() {
-  worker = new Worker("/dist/php-worker.js", { type: "module" });
+  worker = new Worker("/dist/php/php-worker.js", { type: "module" });
   worker.onmessage = (e) => { pending.get(e.data.id)?.(e.data); pending.delete(e.data.id); };
   return worker;
 }

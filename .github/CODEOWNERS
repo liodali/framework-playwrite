@@ -1,2 +1,3 @@
-# Workflow and repo-governance files need the owner's review.
+# Workflow, infrastructure and repo-governance files need the owner's review.
 /.github/ @liodali
+/deploy/ @liodali
