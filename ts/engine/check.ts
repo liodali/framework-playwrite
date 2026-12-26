@@ -10,7 +10,9 @@ export type Lesson = {
   shared: string; // source of the shared/ files the lesson imports, for display
 };
 export type Report = { ok: boolean; output: string };
-export type Prepared = { types: Report; modules: Files; entry: string };
+/** A type or syntax error. `line` is 0 when it is in neither the exercise nor its tests. */
+export type Problem = { line: number; inTests: boolean; message: string };
+export type Prepared = { types: Report; problems: Problem[]; modules: Files; entry: string };
 export type Built = { modules: Files; entry: string; error: string };
 
 export const ROOT = "/app";
@@ -111,9 +113,18 @@ export function createChecker(files: Files) {
       realpath: (path) => path,
     };
     const program = ts.createProgram([exercise, entry, `${ROOT}/bun-test.d.ts`], compilerOptions, host);
-    const output = ts.formatDiagnostics(ts.getPreEmitDiagnostics(program), host).trim();
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    const output = ts.formatDiagnostics(diagnostics, host).trim();
+    const problems = diagnostics.slice(0, 50).map((d): Problem => {
+      const ours = d.file && (d.file.fileName === exercise || d.file.fileName === entry) ? d.file : undefined;
+      return {
+        line: ours ? ours.getLineAndCharacterOfPosition(d.start ?? 0).line + 1 : 0,
+        inTests: ours?.fileName === entry,
+        message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
+      };
+    });
 
     const modules: Files = { ...sharedModules(files), [exercise]: toJs(exercise, code), [entry]: toJs(entry, lesson.test) };
-    return { types: { ok: !output, output: output.slice(0, 20_000) }, modules, entry };
+    return { types: { ok: !output, output: output.slice(0, 20_000) }, problems, modules, entry };
   };
 }

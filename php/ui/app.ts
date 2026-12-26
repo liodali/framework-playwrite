@@ -1,3 +1,4 @@
+import { codeEditor, resultBox, type LineError } from "../../home/editor";
 import { offline } from "../../home/offline";
 import { openProgress } from "./progress";
 import { runInBrowser, runOnServer, warmUp, type Result } from "./engine";
@@ -7,6 +8,21 @@ type Lesson = { id: number; track: string; title: string; kind?: string; notes?:
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const esc = (s: unknown) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+
+// "Parse error: … in /tmp/x/main.php on line 3", or "Uncaught Exception: … in /tmp/x/main.php:3".
+const PHP_ERROR = /^(?:PHP )?((?:Parse|Fatal|Recoverable fatal) error|Warning|Notice|Deprecated):\s+(.*?) in \S*?main\.php(?: on line |:)(\d+)/gm;
+/** The server reports errors in `err`, the browser build prints them with the output. */
+function problems(r: Result): LineError[] {
+  const found = new Map<string, LineError>();
+  for (const [, kind, text, line] of `${r.err}\n${r.out}`.matchAll(PHP_ERROR))
+    found.set(`${line} ${text}`, { line: Number(line), message: `${kind}: ${text}` });
+  return [...found.values()];
+}
+const tidy = (s: string) => s.replace(/ in \/\S*?\/main\.php/g, " in main.php");
+const errorBox = (found: LineError[], r: Result) => {
+  if (found.length) return resultBox(false, found.length === 1 ? "Error" : `${found.length} errors`, found.map((p) => esc(`Line ${p.line}: ${p.message}`)).join("\n"));
+  return r.err ? resultBox(false, "Error", esc(tidy(r.err))) : "";
+};
 
 offline("php");
 
@@ -69,6 +85,7 @@ function renderLesson() {
     </div>
     <div class="card" id="out"><span style="color:var(--muted-fg)">Output appears here.</span></div>`;
   const ta = $("#code") as HTMLTextAreaElement;
+  const editor = codeEditor(ta);
   let saveT: ReturnType<typeof setTimeout>;
   ta.oninput = () => { clearTimeout(saveT); saveT = setTimeout(() => db.saveCode(l.id, ta.value), 300); };
   ta.onkeydown = (e) => {
@@ -79,22 +96,30 @@ function renderLesson() {
     btn.disabled = true; $("#out").textContent = engine === "browser" ? "Running (browser PHP)…" : "Running…";
     try { await fn(); } finally { btn.disabled = false; }
   };
-  const errHtml = (r: Result & { via?: string }) => (r.err ? `<pre class="fail">${esc(r.err)}</pre>` : "") + (r.via ? `<div class="lbl" style="margin-top:8px">ran in ${esc(r.via)}</div>` : "");
+  const ranIn = (via: string) => `<div class="lbl" style="margin-top:8px">ran in ${esc(via)}</div>`;
+  /** Show the errors, and paint their lines if the code is still what ran. */
+  const report = (code: string, r: Result) => {
+    const found = problems(r);
+    if (ta.value === code) editor.mark(found);
+    return errorBox(found, r);
+  };
   $("#run").onclick = (e) => busy(e.target as HTMLButtonElement, async () => {
-    const r = await run(ta.value);
-    $("#out").innerHTML = `<pre>${esc(r.out)}</pre>${errHtml(r)}`;
+    const code = ta.value;
+    const r = await run(code);
+    $("#out").innerHTML = `${report(code, r)}<pre>${esc(tidy(r.out))}</pre>${ranIn(r.via)}`;
   });
   $("#check").onclick = (e) => busy(e.target as HTMLButtonElement, async () => {
-    db.saveCode(l.id, ta.value); db.attempt(l.id);
-    const r = await run(ta.value);
+    const code = ta.value;
+    db.saveCode(l.id, code); db.attempt(l.id);
+    const r = await run(code);
     const pass = r.out === l.expected.trimEnd();
-    if (pass) { db.markDone(l.id); renderNav(); }
+    if (pass) { db.markDone(l.id); renderNav(); editor.refresh(); }
     $("#out").innerHTML = pass
-      ? `<div class="pass">✅ Pass</div><pre>${esc(r.out)}</pre>${errHtml({ out: "", err: "", via: r.via })}`
-      : `<div class="fail">❌ Not yet</div><div class="grid2"><div><div class="lbl">expected</div><pre>${esc(l.expected)}</pre></div><div><div class="lbl">got</div><pre>${esc(r.out)}</pre>${errHtml(r)}</div></div>`;
+      ? `<div class="pass">✅ Pass</div><pre>${esc(r.out)}</pre>${ranIn(r.via)}`
+      : `<div class="fail">❌ Not yet</div>${report(code, r)}<div class="grid2"><div><div class="lbl">expected</div><pre>${esc(l.expected)}</pre></div><div class="result bad"><div class="lbl">got</div><pre>${esc(tidy(r.out))}</pre></div></div>${ranIn(r.via)}`;
   });
   $("#sol").onclick = () => { $("#out").innerHTML = `<div class="lbl">solution</div><pre>${esc(l.solution)}</pre>`; };
-  $("#reset").onclick = () => { ta.value = l.starter; db.saveCode(l.id, l.starter); };
+  $("#reset").onclick = () => { ta.value = l.starter; editor.refresh(); db.saveCode(l.id, l.starter); };
   $("#prev").onclick = () => go(cur - 1);
   $("#next").onclick = () => go(cur + 1);
 }

@@ -20,7 +20,7 @@ Each track is a few small steps (syntax, a task, a hint) and one larger ⭐ exer
 component renders as you type; on `/typescript`, ▶ Run shows what your code logs.
 
 Cmd/Ctrl+Enter = Check. Progress and code are saved in the browser. After the first visit a
-playground also works offline.
+playground also works offline, and a new release reloads the open page once.
 
 ## Terminal
 

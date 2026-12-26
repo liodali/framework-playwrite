@@ -31,11 +31,13 @@ button { border: 1px solid var(--border); background: var(--bg); color: var(--fg
 button:hover { background: var(--muted); }
 button#check { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
 button:disabled { opacity: .5; cursor: default; }
-textarea { height: 45vh; min-height: 14rem; resize: vertical; padding: .7rem; tab-size: 2; background: var(--muted); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); }
-textarea, pre, code { font: 13px/1.5 ui-monospace, Menlo, monospace; }
+textarea { height: 45vh; min-height: 14rem; resize: vertical; tab-size: 2; color: var(--fg); }
+pre, code { font: 13px/1.5 ui-monospace, Menlo, monospace; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--muted); padding: .7rem; border-radius: var(--radius); }
-pre:empty { display: none; }
+pre:empty, #output:empty { display: none; }
 #preview iframe { display: block; width: 100%; height: 14rem; border: 1px solid var(--border); border-radius: var(--radius); resize: vertical; overflow: auto; }
+#preview iframe.flash { animation: flash .8s ease-out; }
+@keyframes flash { from { border-color: #16a34a; box-shadow: 0 0 0 4px #16a34a66; } }
 #console { max-height: 10rem; overflow: auto; }
 iframe.offscreen { position: fixed; left: -10000px; width: 800px; height: 600px; border: 0; }
 @media (max-width: 60rem) { body { display: block; height: auto; } nav, article { border-right: 0; border-bottom: 1px solid var(--border); } nav { max-height: 40vh; } }
