@@ -31,7 +31,7 @@ button { border: 1px solid var(--border); background: var(--bg); color: var(--fg
 button:hover { background: var(--muted); }
 button#check { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
 button:disabled { opacity: .5; cursor: default; }
-textarea { height: 45vh; min-height: 14rem; resize: vertical; tab-size: 2; color: var(--fg); }
+textarea { height: 45vh; min-height: 14rem; tab-size: 2; color: var(--fg); }
 pre, code { font: 13px/1.5 ui-monospace, Menlo, monospace; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--muted); padding: .7rem; border-radius: var(--radius); }
 pre:empty, #output:empty { display: none; }
